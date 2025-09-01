@@ -648,7 +648,7 @@ emoji-picker {
     }
 
     #robot-sequencer, #wizard-sequencer {
-        display: flex; /* Changed from inline style to class style */
+        display: none; /* Changed from inline style to class style */
         align-items: center;
         justify-content: center;
         gap: 20px;

@@ -28,13 +28,14 @@ function loadState() {
         const storedMeta = localStorage.getItem('addressGenerator_ballMeta');
         const storedTitle = localStorage.getItem('addressGenerator_title');
         const storedOrder = localStorage.getItem('addressGenerator_order');
+        const killMode = localStorage.getItem('addressGenerator_killMode');
 
         addresses = storedAddresses ? JSON.parse(storedAddresses) : { ...defaultAddresses };
         lockedBalls = storedLocked ? JSON.parse(storedLocked) : [...defaultLockedBalls];
         ballMeta = storedMeta ? JSON.parse(storedMeta) : { ...defaultBallMeta };
         addressGeneratorTitle = storedTitle || 'Gerador_CH_3.0';
         addressOrder = storedOrder ? JSON.parse(storedOrder) : [];
-        killModeActive = false; // Kill mode is removed, default to false.
+        killModeActive = killMode === 'true';
 
         // Update title element on load
         const titleEl = document.getElementById('address-generator-title');
@@ -58,7 +59,7 @@ function saveState() {
         localStorage.setItem('addressGenerator_ballMeta', JSON.stringify(ballMeta));
         localStorage.setItem('addressGenerator_title', addressGeneratorTitle);
         localStorage.setItem('addressGenerator_order', JSON.stringify(addressOrder));
-        localStorage.setItem('addressGenerator_killMode', false); // Kill mode removed
+        localStorage.setItem('addressGenerator_killMode', killModeActive);
     } catch (e) {
         console.error("Failed to save state to localStorage.", e);
         alert("Erro ao salvar as alterações. O armazenamento pode estar cheio.");
@@ -82,9 +83,7 @@ let currentRobotIndex = 0;
 let robotViewMode = 'blue'; // 'blue' or 'black'
 
 // --- Wizard Sequencer State ---
-let wizardSequence = [];
-let currentWizardIndex = 0;
-let wizardViewMode = 'blue'; // 'blue' or 'black'
+
 
 // --- Address Generator Functions ---
 function generateRandomPunctuation() {
@@ -94,67 +93,7 @@ function generateRandomPunctuation() {
 
 // --- KILL MODE VARIATION LOGIC ---
 
-const killModeChars = {
-    vowels: {
-        'a': ['á', 'ã', 'à', 'â'], 'e': ['ê', 'é'], 'i': ['í', 'l'],
-        'o': ['õ', 'ô', 'ò', 'ó'], 'u': ['ú']
-    },
-    leet: {
-        'o': '0', 't': '7'
-    },
-    punctuation: ['+', '-', '\'', '/', '(', ')', ';', ':', '.', ',', '\\', '°'],
-    numbers: {
-        '1': ["+++1", "'xx001", ";/01", "õô001", "1'x"],
-        '3': ["Tr3s", "tr3s"],
-        '4': ["qu4tr0", "Qu4tr0"],
-        '5': ["5inco", "C1nc0"],
-        '6': ["6eis", "S31s"],
-        '7': ["Se7e", "s3t3"],
-        '8': ["Oit8", "o1t8"],
-        '9': ["n9ve", "N9v3"]
-    }
-};
 
-function getRandomElement(arr) {
-    return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function transformWordKillMode(word) {
-    let newWord = '';
-    for (const char of word) {
-        let newChar = char.toLowerCase();
-        // 50% chance to modify a vowel
-        if (killModeChars.vowels[newChar] && Math.random() < 0.5) {
-            newChar = getRandomElement(killModeChars.vowels[newChar]);
-        }
-        // 30% chance for leet speak substitution
-        else if (killModeChars.leet[newChar] && Math.random() < 0.3) {
-            newChar = killModeChars.leet[newChar];
-        }
-        // 20% chance to insert random punctuation after a char
-        if (Math.random() < 0.2) {
-            newWord += getRandomElement(killModeChars.punctuation);
-        }
-        newWord += Math.random() < 0.5 ? newChar.toUpperCase() : newChar;
-    }
-    return newWord;
-}
-
-function generateKillModeVariation(address, numberStr) {
-    const words = address.split(/\s+/);
-    let transformedWords = words.map(word => Math.random() < 0.7 ? transformWordKillMode(word) : word);
-
-    // 50% chance to replace spaces with punctuation
-    const separator = Math.random() < 0.5 ? getRandomElement(killModeChars.punctuation) : ' ';
-    let transformedAddress = transformedWords.join(separator);
-
-    let transformedNumber = numberStr;
-    if (numberStr && killModeChars.numbers[numberStr] && Math.random() < 0.8) {
-        transformedNumber = getRandomElement(killModeChars.numbers[numberStr]);
-    }
-
-    return `${transformedAddress} ${transformedNumber}`.trim();
-}
 // --- END KILL MODE ---
 
 export function modifyWord(word) {
@@ -176,7 +115,17 @@ function generateVariation(address) {
   const match = address.match(addressRegex);
   const coreAddress = match ? match[1].trim() : address.trim(); // Use full input if no "Endereço:"
   
-  return modifyWord(coreAddress);
+  if (killModeActive) {
+      // Try to separate address from number for KILL mode
+      const numMatch = coreAddress.match(/^(.*?)\s*(\d+)$/);
+      if (numMatch) {
+          return generateKillModeVariation(numMatch[1].trim(), numMatch[2]);
+      } else {
+          return generateKillModeVariation(coreAddress, '');
+      }
+  } else {
+      return modifyWord(coreAddress);
+  }
 }
 
 export function getRandomPrefix() {
@@ -521,70 +470,12 @@ async function handleRobotBallClick() {
         // UI Feedback for failure
         feedbackDiv.textContent = `Falha ao copiar dados da bolinha ${currentBallKey}.`;
         feedbackDiv.style.borderColor = 'red';
-        feedbackDiv.style.backgroundColor = '#fde2e2';
         feedbackDiv.style.display = 'block';
     }
 }
 
 // --- New Wizard Functions ---
 
-function generateWizardSuffix() {
-    const startPunct = ['.', ',', '-'][Math.floor(Math.random() * 3)];
-    const endPunct = [';', '.'][Math.floor(Math.random() * 2)];
-    let randomChars = '';
-    const charPool = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const length = Math.floor(Math.random() * 2) + 4; // 4 or 5 chars
-
-    for (let i = 0; i < length; i++) {
-        randomChars += charPool.charAt(Math.floor(Math.random() * charPool.length));
-    }
-    
-    return `${startPunct}${randomChars}${endPunct}`;
-}
-
-async function generateWizardDataPackage(ballKey) {
-    // 1. Get Name/CPF data
-    const nameDataModule = await import('./nameModifier.js');
-    const nameData = await nameDataModule.getNewName(true);
-    if (!nameData) return null;
-
-    // 2. Generate Phone Number
-    const phoneNumber = generateRandomPhoneNumber();
-
-    // 3. Get original address
-    const addressData = addresses[ballKey];
-    if (!addressData) return null;
-
-    // 4. Modify Bairro, Endereço, and Complemento lines
-    const lines = addressData.split('\n');
-    const modifiedLines = lines.map(line => {
-        const trimmedLine = line.trim();
-        const suffix = generateWizardSuffix();
-        
-        if (trimmedLine.match(/^Bairro:/i)) {
-            const bairroContent = trimmedLine.substring(trimmedLine.indexOf(':') + 1).trim();
-            // Take only the first part before a comma if it exists
-            const firstBairro = bairroContent.split(',')[0].trim();
-            return `Bairro: ${firstBairro}${suffix}`;
-        }
-        if (trimmedLine.match(/^Endereço:/i)) {
-             const enderecoContent = trimmedLine.substring(trimmedLine.indexOf(':') + 1).trim();
-             return `Endereço: ${enderecoContent}${suffix}`;
-        }
-        if (trimmedLine.match(/^Complemento:/i)) {
-             const complementoContent = trimmedLine.substring(trimmedLine.indexOf(':') + 1).trim();
-             // Take only the first part before a comma if it exists
-             const firstComplemento = complementoContent.split(',')[0].trim();
-             return `Complemento: ${firstComplemento}${suffix}`;
-        }
-        return line; // Return original line if no match
-    });
-
-    const modifiedAddressBlock = modifiedLines.join('\n');
-
-    // 5. Combine and return
-    return `${nameData}\ntelefone: ${phoneNumber}\n${modifiedAddressBlock}`;
-}
 
 // --- End New Wizard Functions ---
 
@@ -592,7 +483,7 @@ async function generateWizardDataPackage(ballKey) {
 
 function checkPassword() {
     const pass = prompt("Para esta ação, por favor, digite a senha:");
-    if (pass === '019026') {
+    if (pass === '0000') {
         return true;
     } else if (pass !== null) { // User didn't click cancel
         alert("Senha incorreta.");
@@ -932,98 +823,9 @@ function populateBallSelector() {
 
 // --- New Wizard UI Functions ---
 
-function updateWizardDisplay() {
-    const ballDisplay = document.getElementById('wizard-ball-display');
-    if (wizardSequence.length > 0) {
-        const currentBallKey = wizardSequence[currentWizardIndex];
-        const displayContent = ballMeta[currentBallKey]?.display || currentBallKey;
-        ballDisplay.textContent = displayContent;
-        ballDisplay.title = ballMeta[currentBallKey]?.title || `Clique para copiar dados da bolinha ${currentBallKey}`;
-
-        const selectorBalls = document.querySelectorAll('#wizard-ball-selector .selector-ball');
-        selectorBalls.forEach((ball, index) => {
-            ball.classList.toggle('selected', index === currentWizardIndex);
-        });
-    } else {
-        ballDisplay.textContent = 'X';
-        ballDisplay.title = 'Nenhuma bolinha válida encontrada';
-    }
-}
-
-function populateWizardBallSelector() {
-    const selectorContainer = document.getElementById('wizard-ball-selector');
-    if (!selectorContainer) return;
-
-    selectorContainer.innerHTML = '';
-
-    if (wizardSequence.length === 0) {
-        selectorContainer.innerHTML = `<span class="no-balls-message">Nenhuma bolinha ${wizardViewMode === 'blue' ? 'azul' : 'preta'} disponível.</span>`;
-        return;
-    }
-
-    wizardSequence.forEach((ballKey, index) => {
-        const selectorBall = document.createElement('div');
-        selectorBall.className = 'selector-ball';
-        selectorBall.textContent = ballMeta[ballKey]?.display || ballKey;
-        selectorBall.title = ballMeta[ballKey]?.title || `Endereço ${ballKey}`;
-        selectorBall.dataset.index = index;
-
-        selectorBall.addEventListener('click', () => {
-            currentWizardIndex = index;
-            updateWizardDisplay();
-        });
-        selectorContainer.appendChild(selectorBall);
-    });
-}
 
 function updateWizardSequence() {
-    const allKeys = addressOrder.length > 0 ? addressOrder : Object.keys(addresses);
-
-    if (wizardViewMode === 'blue') {
-        wizardSequence = allKeys.filter(key => /^\d+$/.test(key) && !lockedBalls.includes(key));
-    } else { // 'black' mode
-        wizardSequence = allKeys.filter(key => !/^\d+$/.test(key) && !lockedBalls.includes(key));
-    }
-    currentWizardIndex = 0;
-    populateWizardBallSelector();
-    updateWizardDisplay();
-}
-
-async function handleWizardBallClick() {
-    if (wizardSequence.length === 0) return;
-    const feedbackDiv = document.getElementById('robot-feedback'); // Reuse feedback div
-    const ballDisplay = document.getElementById('wizard-ball-display');
-    const currentBallKey = wizardSequence[currentWizardIndex];
-
-    const combinedText = await generateWizardDataPackage(currentBallKey);
-
-    if (!combinedText) {
-        alert('Falha ao gerar pacote de dados do Mago. Verifique o console para erros.');
-        feedbackDiv.textContent = `Falha ao gerar dados da bolinha ${currentBallKey}.`;
-        feedbackDiv.style.borderColor = 'red';
-        feedbackDiv.style.display = 'block';
-        return;
-    }
-
-    try {
-        await navigator.clipboard.writeText(combinedText);
-        feedbackDiv.textContent = `Mago copiou! Bolinha: ${currentBallKey}`;
-        feedbackDiv.style.borderColor = '#9C27B0';
-        feedbackDiv.style.backgroundColor = '#f3e5f5';
-        feedbackDiv.style.display = 'block';
-
-        const originalText = ballDisplay.textContent;
-        ballDisplay.textContent = 'OK!';
-        setTimeout(() => {
-            ballDisplay.textContent = originalText;
-            feedbackDiv.style.display = 'none';
-        }, 1500);
-    } catch (err) {
-        console.error('Falha ao copiar dados do Mago:', err);
-        feedbackDiv.textContent = `Falha ao copiar dados da bolinha ${currentBallKey}.`;
-        feedbackDiv.style.borderColor = 'red';
-        feedbackDiv.style.display = 'block';
-    }
+    
 }
 
 // --- Initialization ---
@@ -1033,8 +835,21 @@ export function initAddressGenerator() {
 
     const killBtn = document.getElementById('kill-mode-btn');
     if (killBtn) {
+        if (killModeActive) {
+            killBtn.classList.add('active');
+        }
         killBtn.addEventListener('click', () => {
-            alert("This feature has been removed.");
+            if (checkPassword()) {
+                killModeActive = !killModeActive;
+                if(killModeActive) {
+                    alert('KILL MODE ATIVADO. As variações agora serão... mais criativas.');
+                    killBtn.classList.add('active');
+                } else {
+                    alert('KILL MODE DESATIVADO. Variações voltarão ao normal.');
+                    killBtn.classList.remove('active');
+                }
+                saveState();
+            }
         });
     }
 
@@ -1084,6 +899,7 @@ export function initAddressGenerator() {
 
     // New Wizard Sequencer elements
     
+    
     const batchControls = document.getElementById('batch-generate-controls');
 
     if (robotToggle) {
@@ -1095,18 +911,6 @@ export function initAddressGenerator() {
         });
         // Hide batch button initially
         batchControls.style.display = 'none';
-    }
-
-    if (wizardToggle) {
-        wizardToggle.addEventListener('click', () => {
-            const isVisible = wizardSequencer.style.display !== 'none';
-            wizardSequencer.style.display = isVisible ? 'none' : 'flex';
-             // Hide robot and batch controls if opening wizard
-            if (!isVisible) {
-                robotSequencer.style.display = 'none';
-                batchControls.style.display = 'none';
-            }
-        });
     }
 
     // --- New Robot Filter Logic ---
@@ -1143,6 +947,10 @@ export function initAddressGenerator() {
 
     // --- New Wizard Filter & Button Logic ---
     
+
+    
+    
+
     // Populate the new selector panel and set initial state
     updateRobotSequence();
     
@@ -1161,6 +969,8 @@ export function initAddressGenerator() {
     
     // New: Attach listener for wizard ball display
     
+    
+
     // --- Batch Generator Init ---
     const batchModal = document.getElementById('batch-generator-modal');
     const batchOpenBtn = document.getElementById('batch-generate-btn');
